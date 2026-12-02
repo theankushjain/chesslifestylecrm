@@ -10,6 +10,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   CheckCircle2,
   IndianRupee,
@@ -24,7 +27,11 @@ import {
   TableProperties,
   FileSpreadsheet,
   TrendingUp,
-  Percent
+  Percent,
+  Building2,
+  ChevronDown,
+  X,
+  Search
 } from "lucide-react";
 import { WhatsappIcon } from "@/components/crm/WhatsappIcon";
 import { openWhatsapp, studentReminderMessage } from "@/lib/whatsapp";
@@ -42,6 +49,10 @@ export default function Payments() {
   const [payments, setPayments] = useState([]);
   const [students, setStudents] = useState({});
   const [studentsList, setStudentsList] = useState([]);
+  const [institutesList, setInstitutesList] = useState([]);
+  const [selectedInstituteIds, setSelectedInstituteIds] = useState([]);
+  const [instituteSearch, setInstituteSearch] = useState("");
+  const [institutePopoverOpen, setInstitutePopoverOpen] = useState(false);
   const [filter, setFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [generateFeesOpen, setGenerateFeesOpen] = useState(false);
@@ -56,10 +67,15 @@ export default function Payments() {
   const [showMonthOverview, setShowMonthOverview] = useState(false);
 
   const load = async () => {
-    const [p, s] = await Promise.all([api.get("/payments"), api.get("/students")]);
+    const [p, s, instRes] = await Promise.all([
+      api.get("/payments"),
+      api.get("/students"),
+      api.get("/institutes").catch(() => ({ data: [] })),
+    ]);
     setPayments(p.data);
     setStudentsList(s.data);
     setStudents(Object.fromEntries(s.data.map((x) => [x.id, x])));
+    setInstitutesList(instRes.data || []);
     setLoading(false);
   };
 
@@ -67,10 +83,63 @@ export default function Payments() {
     load();
   }, []);
 
+  const hasUnassignedStudents = useMemo(
+    () => studentsList.some((s) => !s.institute_id),
+    [studentsList]
+  );
+
+  const instituteOptions = useMemo(() => {
+    const opts = institutesList.map((inst) => ({
+      id: inst.id,
+      name: inst.name,
+      studentCount: inst.student_count ?? studentsList.filter((s) => s.institute_id === inst.id).length,
+    }));
+    if (hasUnassignedStudents) {
+      opts.push({
+        id: "unassigned",
+        name: "Direct / Unassigned",
+        studentCount: studentsList.filter((s) => !s.institute_id).length,
+      });
+    }
+    return opts;
+  }, [institutesList, studentsList, hasUnassignedStudents]);
+
+  const filteredInstituteOptions = useMemo(() => {
+    const q = instituteSearch.trim().toLowerCase();
+    if (!q) return instituteOptions;
+    return instituteOptions.filter((opt) => opt.name.toLowerCase().includes(q));
+  }, [instituteOptions, instituteSearch]);
+
+  const toggleInstitute = (id) => {
+    setSelectedInstituteIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const selectedInstitutesLabel = useMemo(() => {
+    if (selectedInstituteIds.length === 0) return "All Institutions";
+    if (selectedInstituteIds.length === 1) {
+      const found = instituteOptions.find((o) => o.id === selectedInstituteIds[0]);
+      return found?.name || "1 Institution";
+    }
+    return `${selectedInstituteIds.length} Institutions`;
+  }, [selectedInstituteIds, instituteOptions]);
+
+  // Scope payments to selected institutions (empty = all institutions)
+  const instituteScopedPayments = useMemo(() => {
+    if (selectedInstituteIds.length === 0) return payments;
+    const selectedSet = new Set(selectedInstituteIds);
+    return payments.filter((p) => {
+      const s = students[p.student_id];
+      const instId = s?.institute_id || "unassigned";
+      return selectedSet.has(instId);
+    });
+  }, [payments, students, selectedInstituteIds]);
+
   // Compute available months from payments data
   const availableMonths = useMemo(() => {
     const map = new Map();
-    payments.forEach((p) => {
+    instituteScopedPayments.forEach((p) => {
       if (p.year && p.month) {
         const key = `${p.year}-${String(p.month).padStart(2, "0")}`;
         if (!map.has(key)) {
@@ -97,12 +166,12 @@ export default function Payments() {
       if (b.year !== a.year) return b.year - a.year;
       return b.month - a.month;
     });
-  }, [payments, currentMonthKey, now]);
+  }, [instituteScopedPayments, currentMonthKey, now]);
 
   // Compute month-by-month historical breakdown
   const monthlyBreakdown = useMemo(() => {
     return availableMonths.map((m) => {
-      const monthPayments = payments.filter((p) => p.year === m.year && p.month === m.month);
+      const monthPayments = instituteScopedPayments.filter((p) => p.year === m.year && p.month === m.month);
       const collected = monthPayments.filter((p) => p.status === "paid").reduce((s, p) => s + p.amount, 0);
       const pending = monthPayments.filter((p) => p.status !== "paid").reduce((s, p) => s + p.amount, 0);
       const expected = collected + pending;
@@ -122,7 +191,7 @@ export default function Payments() {
         rate,
       };
     });
-  }, [availableMonths, payments]);
+  }, [availableMonths, instituteScopedPayments]);
 
   // Selected month object (if not 'all')
   const activeMonthObj = useMemo(() => {
@@ -134,7 +203,7 @@ export default function Payments() {
   const filtered = useMemo(() => {
     const curMonth = now.getMonth() + 1;
     const curYear = now.getFullYear();
-    return payments.filter((p) => {
+    return instituteScopedPayments.filter((p) => {
       // Month filtering
       if (selectedMonthKey !== "all") {
         if (!activeMonthObj || p.year !== activeMonthObj.year || p.month !== activeMonthObj.month) {
@@ -148,7 +217,7 @@ export default function Payments() {
       if (filter === "this_month") return p.month === curMonth && p.year === curYear;
       return true;
     });
-  }, [payments, selectedMonthKey, activeMonthObj, filter, now]);
+  }, [instituteScopedPayments, selectedMonthKey, activeMonthObj, filter, now]);
 
   const deletePayment = async (pid) => {
     if (!confirm("Are you sure you want to delete this payment record?")) return;
@@ -161,25 +230,25 @@ export default function Payments() {
     }
   };
 
-  // Grand totals across all time
-  const grandTotalCollected = payments.filter((p) => p.status === "paid").reduce((s, p) => s + p.amount, 0);
-  const grandTotalPending = payments.filter((p) => p.status !== "paid").reduce((s, p) => s + p.amount, 0);
+  // Grand totals across all time (for selected institutions)
+  const grandTotalCollected = instituteScopedPayments.filter((p) => p.status === "paid").reduce((s, p) => s + p.amount, 0);
+  const grandTotalPending = instituteScopedPayments.filter((p) => p.status !== "paid").reduce((s, p) => s + p.amount, 0);
   const grandTotalExpected = grandTotalCollected + grandTotalPending;
 
   // Selected month totals (or grand totals if 'all')
   const currentScopeCollected = useMemo(() => {
     if (selectedMonthKey === "all") return grandTotalCollected;
-    return payments
+    return instituteScopedPayments
       .filter((p) => p.status === "paid" && activeMonthObj && p.year === activeMonthObj.year && p.month === activeMonthObj.month)
       .reduce((s, p) => s + p.amount, 0);
-  }, [payments, selectedMonthKey, activeMonthObj, grandTotalCollected]);
+  }, [instituteScopedPayments, selectedMonthKey, activeMonthObj, grandTotalCollected]);
 
   const currentScopePending = useMemo(() => {
     if (selectedMonthKey === "all") return grandTotalPending;
-    return payments
+    return instituteScopedPayments
       .filter((p) => p.status !== "paid" && activeMonthObj && p.year === activeMonthObj.year && p.month === activeMonthObj.month)
       .reduce((s, p) => s + p.amount, 0);
-  }, [payments, selectedMonthKey, activeMonthObj, grandTotalPending]);
+  }, [instituteScopedPayments, selectedMonthKey, activeMonthObj, grandTotalPending]);
 
   const currentScopeExpected = currentScopeCollected + currentScopePending;
   const currentScopeRate = currentScopeExpected > 0 ? ((currentScopeCollected / currentScopeExpected) * 100).toFixed(1) : "0.0";
@@ -231,8 +300,8 @@ export default function Payments() {
       "Total Expected (Rs)": grandTotalExpected,
       "Collected Earnings (Rs)": grandTotalCollected,
       "Pending Dues (Rs)": grandTotalPending,
-      "Paid Students": payments.filter((p) => p.status === "paid").length,
-      "Total Students": payments.length,
+      "Paid Students": instituteScopedPayments.filter((p) => p.status === "paid").length,
+      "Total Students": instituteScopedPayments.length,
       "Collection Rate (%)": `${grandTotalExpected > 0 ? ((grandTotalCollected / grandTotalExpected) * 100).toFixed(1) : 0}%`,
     });
 
@@ -476,6 +545,105 @@ export default function Payments() {
               View All-Time
             </Button>
           )}
+
+          {/* Multi-Institution Filter */}
+          {user?.role !== "institute" && instituteOptions.length > 0 && (
+            <Popover open={institutePopoverOpen} onOpenChange={setInstitutePopoverOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant={selectedInstituteIds.length > 0 ? "secondary" : "outline"}
+                  size="sm"
+                  data-testid="institution-filter-btn"
+                  className={`h-9 rounded-xl text-xs gap-1.5 border ${
+                    selectedInstituteIds.length > 0
+                      ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 font-semibold"
+                      : "border-border/60 text-foreground"
+                  }`}
+                >
+                  <Building2 className="w-3.5 h-3.5" />
+                  <span>{selectedInstitutesLabel}</span>
+                  <ChevronDown className="w-3.5 h-3.5 opacity-60" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-72 p-0" align="start">
+                <div className="p-2.5 border-b border-border/60 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-foreground">Filter by Institutions</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedInstituteIds(instituteOptions.map((o) => o.id))}
+                        className="text-[11px] text-primary hover:underline font-medium"
+                      >
+                        Select All
+                      </button>
+                      {selectedInstituteIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedInstituteIds([])}
+                          className="text-[11px] text-muted-foreground hover:text-foreground hover:underline"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <Input
+                      value={instituteSearch}
+                      onChange={(e) => setInstituteSearch(e.target.value)}
+                      placeholder="Search institutions..."
+                      className="h-8 pl-8 text-xs rounded-lg"
+                    />
+                  </div>
+                </div>
+                <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+                  {filteredInstituteOptions.length === 0 ? (
+                    <div className="py-4 text-center text-xs text-muted-foreground">No matching institutions</div>
+                  ) : (
+                    filteredInstituteOptions.map((inst) => {
+                      const checked = selectedInstituteIds.includes(inst.id);
+                      return (
+                        <label
+                          key={inst.id}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg cursor-pointer text-xs transition-colors ${
+                            checked ? "bg-primary/10 text-foreground font-medium" : "hover:bg-muted/60 text-foreground"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={() => toggleInstitute(inst.id)}
+                            />
+                            <span className="truncate">{inst.name}</span>
+                          </div>
+                          <span className="text-[10px] text-muted-foreground shrink-0 font-mono">
+                            {inst.studentCount}
+                          </span>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+                <div className="p-2 border-t border-border/60 bg-muted/20 flex items-center justify-between text-[11px] text-muted-foreground">
+                  <span>
+                    {selectedInstituteIds.length === 0
+                      ? "Showing all institutions"
+                      : `${selectedInstituteIds.length} selected`}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setInstitutePopoverOpen(false)}
+                    className="h-6 px-2 text-xs rounded-md"
+                  >
+                    Done
+                  </Button>
+                </div>
+              </PopoverContent>
+            </Popover>
+          )}
         </div>
 
         {/* Toggle Previous Months Historical Breakdown Table */}
@@ -491,6 +659,42 @@ export default function Payments() {
           </Button>
         </div>
       </div>
+
+      {/* Selected Institutions Chips Bar */}
+      {selectedInstituteIds.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap bg-primary/5 border border-primary/20 rounded-2xl px-4 py-2.5" data-testid="selected-institutes-bar">
+          <span className="text-xs font-medium text-primary flex items-center gap-1.5 mr-1">
+            <Building2 className="w-3.5 h-3.5" />
+            Combined view for:
+          </span>
+          {selectedInstituteIds.map((id) => {
+            const inst = instituteOptions.find((o) => o.id === id);
+            return (
+              <span
+                key={id}
+                className="inline-flex items-center gap-1 text-xs font-medium bg-white border border-primary/25 text-foreground px-2.5 py-1 rounded-full shadow-xs"
+              >
+                {inst?.name || id}
+                <button
+                  type="button"
+                  onClick={() => toggleInstitute(id)}
+                  className="text-muted-foreground hover:text-destructive transition-colors ml-0.5"
+                  aria-label={`Remove ${inst?.name || id}`}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setSelectedInstituteIds([])}
+            className="text-xs text-muted-foreground hover:text-foreground underline ml-auto"
+          >
+            Clear filter
+          </button>
+        </div>
+      )}
 
       {/* Month-wise Historical Earnings Breakdown Collapsible Card */}
       {showMonthOverview && (
@@ -588,7 +792,7 @@ export default function Payments() {
                     ₹{grandTotalPending.toLocaleString("en-IN")}
                   </td>
                   <td className="py-3 px-4 text-center">
-                    {payments.filter((p) => p.status === "paid").length} / {payments.length}
+                    {instituteScopedPayments.filter((p) => p.status === "paid").length} / {instituteScopedPayments.length}
                   </td>
                   <td className="py-3 px-4 text-center">
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary">
@@ -684,6 +888,11 @@ export default function Payments() {
         <div className="text-xs text-muted-foreground">
           Showing <span className="font-semibold text-foreground">{filtered.length}</span> records for{" "}
           <span className="font-semibold text-foreground">{activeMonthObj ? activeMonthObj.label : "all months"}</span>
+          {selectedInstituteIds.length > 0 && (
+            <>
+              {" "}across <span className="font-semibold text-primary">{selectedInstitutesLabel}</span>
+            </>
+          )}
         </div>
       </div>
 
@@ -786,12 +995,19 @@ export default function Payments() {
 
           {filtered.length === 0 && (
             <div className="p-12 text-center text-sm text-muted-foreground space-y-2">
-              <p>No payment records found for the selected month and filter.</p>
-              {selectedMonthKey !== "all" && (
-                <Button variant="outline" size="sm" onClick={() => setSelectedMonthKey("all")} className="rounded-xl text-xs">
-                  View All-Time Payments
-                </Button>
-              )}
+              <p>No payment records found for the selected filters.</p>
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                {selectedInstituteIds.length > 0 && (
+                  <Button variant="outline" size="sm" onClick={() => setSelectedInstituteIds([])} className="rounded-xl text-xs">
+                    Show All Institutions
+                  </Button>
+                )}
+                {selectedMonthKey !== "all" && (
+                  <Button variant="outline" size="sm" onClick={() => setSelectedMonthKey("all")} className="rounded-xl text-xs">
+                    View All-Time Payments
+                  </Button>
+                )}
+              </div>
             </div>
           )}
         </div>
