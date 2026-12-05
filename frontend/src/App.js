@@ -98,7 +98,7 @@ function App() {
                 <Route path="users" element={<Protected roles={["admin"]}><Users /></Protected>} />
                 <Route path="attendance" element={<Protected roles={["admin", "staff", "institute"]}><AttendanceReport /></Protected>} />
                 <Route path="feedback" element={<Protected roles={["admin"]}><FeedbackDashboard /></Protected>} />
-                <Route path="tasks" element={<Protected roles={["admin", "staff", "student"]}><Tasks /></Protected>} />
+                <Route path="tasks" element={<Protected roles={["admin", "staff", "student", "institute"]}><Tasks /></Protected>} />
                 <Route path="portal" element={<Protected roles={["student"]}><StudentPortal /></Protected>} />
                 <Route path="profile" element={<Protected><Profile /></Protected>} />
               </Route>

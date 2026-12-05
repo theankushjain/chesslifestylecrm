@@ -17,7 +17,7 @@ const NAV = [
   { to: "/portal?tab=progress", label: "Progress", icon: TrendingUp, testid: "nav-student-progress", roles: ["student"] },
   { to: "/portal?tab=attendance", label: "Attendance", icon: ClipboardList, testid: "nav-student-attendance", roles: ["student"] },
   { to: "/portal?tab=fees", label: "Fees & Dues", icon: IndianRupee, testid: "nav-student-fees", roles: ["student"] },
-  { to: "/tasks", label: "To-Do", icon: CheckSquare, testid: "nav-tasks", roles: ["admin", "staff", "student"] },
+  { to: "/tasks", label: "To-Do", icon: CheckSquare, testid: "nav-tasks", roles: ["admin", "staff", "student", "institute"] },
   { to: "/tally", label: "Tally", icon: TrendingUp, testid: "nav-tally", roles: ["admin"] },
   { to: "/feedback", label: "Feedback", icon: MessageSquare, testid: "nav-feedback", roles: ["admin"] },
   { to: "/users", label: "Users", icon: UserCog, testid: "nav-users", roles: ["admin"] },

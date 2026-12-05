@@ -2672,8 +2672,35 @@ async def delete_user(uid: str, user: dict = Depends(require_roles("admin"))):
 @api.get("/tasks")
 async def get_tasks(user: dict = Depends(get_current_user)):
     if user["role"] == "institute":
-        return []
-    if user["role"] == "admin":
+        iid = user.get("linked_institute_id")
+        if not iid:
+            return []
+        inst_students = await db.students.find({"institute_id": iid}, {"_id": 1, "batch_id": 1}).to_list(1000)
+        student_ids = [s["_id"] for s in inst_students]
+        student_batch_ids = [s["batch_id"] for s in inst_students if s.get("batch_id")]
+
+        batch_query = {"$or": [{"institute_id": iid}]}
+        if student_ids:
+            batch_query["$or"].append({"student_ids": {"$in": student_ids}})
+        inst_batches = await db.batches.find(batch_query, {"_id": 1}).to_list(500)
+        batch_ids = [b["_id"] for b in inst_batches]
+
+        student_user_ids = []
+        if student_ids:
+            stu_users = await db.users.find(
+                {"role": "student", "linked_student_id": {"$in": student_ids}},
+                {"_id": 1}
+            ).to_list(1000)
+            student_user_ids = [u["_id"] for u in stu_users]
+
+        assignee_ids = list(set(student_ids + batch_ids + student_batch_ids + student_user_ids))
+        if student_ids:
+            assignee_ids.append("all_students")
+
+        if not assignee_ids:
+            return []
+        tasks = await db.tasks.find({"assignee": {"$in": assignee_ids}}).sort("created_at", -1).to_list(1000)
+    elif user["role"] == "admin":
         tasks = await db.tasks.find().sort("created_at", -1).to_list(1000)
     elif user["role"] == "staff":
         # Staff can see tasks created by them, plus tasks assigned to them / all staff
@@ -2852,8 +2879,8 @@ async def update_task_status(tid: str, body: TaskUpdate, user: dict = Depends(ge
     if not task:
         raise HTTPException(404, "Task not found")
 
-    if user["role"] == "student":
-        raise HTTPException(403, "Students cannot mark tasks as completed. Please submit your solution.")
+    if user["role"] in ("student", "institute"):
+        raise HTTPException(403, "Only the admin or assigning coach can mark tasks as completed.")
 
     # Only admin or the staff member who assigned the task to student can mark it as completed
     if user["role"] == "staff":

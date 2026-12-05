@@ -162,6 +162,12 @@ export default function BatchDetail() {
     setAttendanceState(s);
   };
 
+  const markAllAbsent = () => {
+    const s = {};
+    for (const st of studentsInBatch) s[st.id] = "absent";
+    setAttendanceState(s);
+  };
+
   // Outcome & Topic handling
   const handleToggleOutcome = (text) => {
     setSelectedOutcomeTexts((prev) =>
@@ -492,10 +498,16 @@ export default function BatchDetail() {
                 )}
                 {")"}
               </div>
-              <button onClick={markAllPresent} data-testid="mark-all-present"
-                className="text-[10px] uppercase tracking-widest border border-border/40 shadow-sm rounded-xl px-2 py-1 hover:bg-secondary">
-                Reset all present
-              </button>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button onClick={markAllPresent} data-testid="mark-all-present"
+                  className="text-[10px] uppercase tracking-widest border border-border/40 shadow-sm rounded-xl px-2 py-1 hover:bg-secondary">
+                  Reset all present
+                </button>
+                <button onClick={markAllAbsent} data-testid="mark-all-absent"
+                  className="text-[10px] uppercase tracking-widest border border-border/40 shadow-sm rounded-xl px-2 py-1 text-destructive hover:bg-destructive/10 hover:border-destructive/30 transition-colors">
+                  Mark all absent
+                </button>
+              </div>
             </div>
             <div className="divide-y divide-border/60 border border-border/40 shadow-sm rounded-xl overflow-hidden">
               {studentsInBatch.map((s) => {

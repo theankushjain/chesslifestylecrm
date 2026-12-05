@@ -40,6 +40,7 @@ export default function Tasks() {
   const isAdmin = user?.role === "admin";
   const isStaff = user?.role === "staff";
   const isStudent = user?.role === "student";
+  const isInstitute = user?.role === "institute";
   const isAdminOrStaff = isAdmin || isStaff;
 
   const fileInputRef = useRef(null);
@@ -88,12 +89,12 @@ export default function Tasks() {
       const [taskRes, userRes, stuRes, batchRes] = await Promise.all([
         api.get("/tasks"),
         isAdmin ? api.get("/users").catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-        isAdminOrStaff ? api.get("/students").catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-        isAdminOrStaff ? api.get("/batches").catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+        (isAdminOrStaff || isInstitute) ? api.get("/students").catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+        (isAdminOrStaff || isInstitute) ? api.get("/batches").catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
       ]);
       setTasks(taskRes.data);
       if (isAdmin) setUsers(userRes.data || []);
-      if (isAdminOrStaff) {
+      if (isAdminOrStaff || isInstitute) {
         setStudents(stuRes.data || []);
         setBatches(batchRes.data || []);
       }
@@ -375,7 +376,7 @@ export default function Tasks() {
     const doc = new jsPDF();
     doc.text("Tasks & Homework Assignments", 14, 15);
     
-    const tableColumn = ["Task Title", "Assignee", "Assigned By", "Due Date", "PDF Material", "Status"];
+    const tableColumn = ["Task Title", "Assignee", "Assigned By", "Assigned Date", "Due Date", "PDF Material", "Status"];
     const tableRows = [];
 
     displayTasks.forEach(task => {
@@ -386,6 +387,7 @@ export default function Tasks() {
         task.title,
         getAssigneeLabel(task.assignee),
         getCreatedByLabel(task),
+        task.created_at ? format(new Date(task.created_at), "MMM d, yyyy") : "-",
         task.due_date ? format(new Date(task.due_date), "MMM d, yyyy") : "-",
         pdfText,
         task.status
@@ -414,6 +416,8 @@ export default function Tasks() {
             <p className="text-muted-foreground mt-1">
               {isStudent 
                 ? "View your assigned homework, download study PDFs, and submit your solutions."
+                : isInstitute
+                ? "View homework and assignments given to your institute's students and download study PDFs."
                 : "Manage homework, worksheets, and track student solution submissions."}
             </p>
           </div>
@@ -876,11 +880,19 @@ export default function Tasks() {
                             <span>Assigned to: <strong className="text-foreground">{getAssigneeLabel(task.assignee)}</strong></span>
                           </div>
 
-                          {/* Created By Details (Visible to Admin, Staff & Student) */}
+                          {/* Created By Details (Visible to Admin, Staff, Student & Institute) */}
                           <div className="flex items-center gap-1.5 bg-secondary px-2 py-0.5 rounded-md">
                             <Shield className="w-3.5 h-3.5 text-primary" />
                             <span>Assigned by: <strong className="text-foreground">{getCreatedByLabel(task)}</strong></span>
                           </div>
+
+                          {/* Assigned Date */}
+                          {task.created_at && (
+                            <div className="flex items-center gap-1.5 bg-secondary px-2 py-0.5 rounded-md">
+                              <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+                              <span>Assigned on: <strong className="text-foreground">{format(new Date(task.created_at), "MMM d, yyyy")}</strong></span>
+                            </div>
+                          )}
 
                           {/* Due Date */}
                           {task.due_date && (
@@ -1004,6 +1016,12 @@ export default function Tasks() {
                           <span>Assigned to: {getAssigneeLabel(task.assignee)}</span>
                           <span>•</span>
                           <span>Assigned by: {getCreatedByLabel(task)}</span>
+                          {task.created_at && (
+                            <>
+                              <span>•</span>
+                              <span>Assigned on: {format(new Date(task.created_at), "MMM d, yyyy")}</span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
