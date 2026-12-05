@@ -350,9 +350,9 @@ export default function StudentDetail() {
               {attendance.slice(0, 10).map((a) => {
                 const Icon = STATUS_ICONS[a.status]?.icon || Clock;
                 const color = STATUS_ICONS[a.status]?.color || "";
-                const topics = a.topic
-                  ? a.topic.split(",").map((t) => t.trim()).filter(Boolean)
-                  : [];
+                const topics = (Array.isArray(a.topics) && a.topics.length > 0)
+                  ? a.topics
+                  : (a.topic ? a.topic.split(",").map((t) => t.trim()).filter(Boolean) : []);
                 const isExpanded = !!expandedTopics[a.id];
                 return (
                   <div key={a.id} className="p-3">

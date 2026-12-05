@@ -262,6 +262,7 @@ class AttendanceIn(BaseModel):
     date: str
     status: str
     topic: str = ""
+    topics: list[str] = []
 
 class PaymentIn(BaseModel):
     student_id: str
@@ -1447,6 +1448,32 @@ async def update_public_student_form(sid: str, body: StudentFormUpdate):
     return {"ok": True}
 
 
+def extract_topics_list(rec: dict) -> list[str]:
+    topics = rec.get("topics")
+    if isinstance(topics, list) and len(topics) > 0:
+        return [str(t).strip() for t in topics if str(t).strip()]
+    raw = (rec.get("topic") or "").strip()
+    if not raw:
+        return []
+    template_texts = sorted(
+        {t["text"].strip() for t in get_progress_template() if t.get("text")},
+        key=len,
+        reverse=True,
+    )
+    found = []
+    remaining = raw
+    for text in template_texts:
+        idx = remaining.find(text)
+        if idx != -1:
+            found.append((raw.find(text), text))
+            remaining = (remaining[:idx] + " " + remaining[idx + len(text):]).strip()
+    leftover = [p.strip() for p in remaining.split(",") if p.strip()]
+    if not found:
+        return leftover
+    found.sort(key=lambda x: x[0])
+    return [t for _, t in found] + leftover
+
+
 @api.get("/attendance")
 async def list_attendance(
     student_id: Optional[str] = None,
@@ -1484,18 +1511,35 @@ async def list_attendance(
         limit = 500
 
     docs = await db.attendance.find(q).sort("date", -1).to_list(limit)
-    return [clean(d) for d in docs]
+    out = []
+    for d in docs:
+        c = clean(d)
+        c["topics"] = extract_topics_list(d)
+        out.append(c)
+    return out
 
 @api.post("/attendance")
 async def mark_attendance(body: AttendanceIn, user: dict = Depends(require_roles("admin", "staff"))):
+    topics_list = [t.strip() for t in (body.topics or []) if t.strip()]
+    if not topics_list and body.topic.strip():
+        topics_list = [body.topic.strip()]
+    topic_str = ", ".join(topics_list) if topics_list else body.topic.strip()
+
     existing = await db.attendance.find_one({"student_id": body.student_id, "date": body.date})
     if existing:
-        await db.attendance.update_one({"_id": existing["_id"]},
-                                       {"$set": {"status": body.status, "topic": body.topic}})
+        await db.attendance.update_one(
+            {"_id": existing["_id"]},
+            {"$set": {"status": body.status, "topic": topic_str, "topics": topics_list}}
+        )
         doc = await db.attendance.find_one({"_id": existing["_id"]})
     else:
-        doc = {"_id": str(uuid.uuid4()), **body.model_dump(),
-               "created_at": iso(now_utc())}
+        doc = {
+            "_id": str(uuid.uuid4()),
+            **body.model_dump(),
+            "topic": topic_str,
+            "topics": topics_list,
+            "created_at": iso(now_utc())
+        }
         await db.attendance.insert_one(doc)
     
     # Automatically reactivate student as soon as present/late is marked for them
@@ -2212,6 +2256,7 @@ async def get_batch_attendance(bid: str, target_date: str, user: dict = Depends(
             "student_id": sid,
             "status": rec["status"] if rec else None,  # null means not yet marked
             "topic": rec["topic"] if rec else "",
+            "topics": extract_topics_list(rec) if rec else [],
         })
     return {"batch_id": bid, "date": target_date, "records": result}
 
@@ -2237,6 +2282,8 @@ async def take_batch_attendance(bid: str, body: TakeAttendanceIn, user: dict = D
         combined_topic = ", ".join(topics_list)
     else:
         combined_topic = body.topic.strip()
+        if combined_topic:
+            topics_list = [combined_topic]
     
     # 2. Record attendance
     saved = 0
@@ -2255,7 +2302,7 @@ async def take_batch_attendance(bid: str, body: TakeAttendanceIn, user: dict = D
         if existing:
             await db.attendance.update_one(
                 {"_id": existing["_id"]},
-                {"$set": {"status": status, "topic": combined_topic, "batch_id": bid}}
+                {"$set": {"status": status, "topic": combined_topic, "topics": topics_list, "batch_id": bid}}
             )
         else:
             await db.attendance.insert_one({
@@ -2264,6 +2311,7 @@ async def take_batch_attendance(bid: str, body: TakeAttendanceIn, user: dict = D
                 "date": body.date,
                 "status": status,
                 "topic": combined_topic,
+                "topics": topics_list,
                 "batch_id": bid,
                 "created_at": iso(now_utc()),
             })

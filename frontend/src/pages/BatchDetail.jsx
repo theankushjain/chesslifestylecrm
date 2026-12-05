@@ -92,11 +92,17 @@ export default function BatchDetail() {
       }
       setAttendanceState(state);
 
-      const existingTopic = data.records.find((r) => r.topic)?.topic || "";
+      const recWithTopic = data.records.find((r) => (Array.isArray(r.topics) && r.topics.length > 0) || r.topic);
+      const existingTopic = recWithTopic?.topic || "";
       setTopicNotes(existingTopic);
 
-      if (existingTopic) {
-        const parts = existingTopic.split(",").map((p) => p.trim()).filter(Boolean);
+      const parts = (Array.isArray(recWithTopic?.topics) && recWithTopic.topics.length > 0)
+        ? recWithTopic.topics
+        : existingTopic
+          ? existingTopic.split(",").map((p) => p.trim()).filter(Boolean)
+          : [];
+
+      if (parts.length > 0) {
         const outcomeTextsSet = new Set((batchOutcomes || []).map((o) => o.text));
         const matchedOutcomes = [];
         const matchedCustom = [];
