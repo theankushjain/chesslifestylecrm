@@ -22,6 +22,7 @@ import {
   Building2,
   BookOpen,
   Sparkles,
+  Search,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
@@ -43,6 +44,7 @@ export default function BatchDetail() {
   const [selectedOutcomeTexts, setSelectedOutcomeTexts] = useState([]);
   const [customTopics, setCustomTopics] = useState([]);
   const [customTopicInput, setCustomTopicInput] = useState("");
+  const [studentSearch, setStudentSearch] = useState("");
   const [topicNotes, setTopicNotes] = useState("");
   const [topicPickerOpen, setTopicPickerOpen] = useState(false);
 
@@ -149,6 +151,16 @@ export default function BatchDetail() {
     }
     return list;
   }, [batch, allStudents]);
+
+  const filteredStudentsNotInBatch = useMemo(() => {
+    const q = studentSearch.trim().toLowerCase();
+    if (!q) return studentsNotInBatch;
+    return studentsNotInBatch.filter((s) =>
+      (s.name || "").toLowerCase().includes(q) ||
+      (s.institute_name || "").toLowerCase().includes(q) ||
+      (s.level || "").toLowerCase().includes(q)
+    );
+  }, [studentsNotInBatch, studentSearch]);
 
   const toggleStatus = (sid) => {
     const cur = attendanceState[sid] || "present";
@@ -629,22 +641,66 @@ export default function BatchDetail() {
         {studentsNotInBatch.length > 0 && (
           <div>
             <div className="label-over mb-2">Add student to batch</div>
-            <Select value="" onValueChange={addStudent}>
-              <SelectTrigger data-testid="add-student-to-batch" className="rounded-xl">
-                <SelectValue placeholder="Choose a student to add..." />
-              </SelectTrigger>
-              <SelectContent className="max-h-60 rounded-xl">
-                {studentsNotInBatch.map((s) => {
-                  const isSameInstitute = batch.institute_id && s.institute_id === batch.institute_id;
-                  return (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.name} — {s.level}
-                      {isSameInstitute ? ` (${batch.institute_name || "This Institute"})` : s.institute_name ? ` (${s.institute_name})` : ""}
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
+            <div className="border border-border/60 rounded-xl overflow-hidden bg-background">
+              <div className="relative border-b border-border/60">
+                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Input
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Type student name to search..."
+                  data-testid="add-student-to-batch-search"
+                  className="border-0 shadow-none focus-visible:ring-0 pl-9 pr-8 h-10 text-sm rounded-none"
+                />
+                {studentSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setStudentSearch("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1"
+                    title="Clear search"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <div className="max-h-60 overflow-y-auto divide-y divide-border/40" data-testid="add-student-to-batch">
+                {filteredStudentsNotInBatch.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-muted-foreground">
+                    No students matching "{studentSearch}"
+                  </div>
+                ) : (
+                  filteredStudentsNotInBatch.map((s) => {
+                    const isSameInstitute = batch.institute_id && s.institute_id === batch.institute_id;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => {
+                          addStudent(s.id);
+                          setStudentSearch("");
+                        }}
+                        data-testid={`add-student-option-${s.id}`}
+                        className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-primary/5 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-foreground truncate">{s.name}</div>
+                          <div className="text-[11px] text-muted-foreground truncate">
+                            {s.level}
+                            {isSameInstitute
+                              ? ` · ${batch.institute_name || "This Institute"}`
+                              : s.institute_name
+                              ? ` · ${s.institute_name}`
+                              : ""}
+                          </div>
+                        </div>
+                        <span className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-primary bg-primary/10 px-2.5 py-1 rounded-lg">
+                          <Plus className="w-3.5 h-3.5" /> Add
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
           </div>
         )}
       </section>
