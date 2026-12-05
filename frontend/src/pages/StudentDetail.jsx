@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Phone, CheckCircle2, XCircle, Clock, Calendar, Pencil, Trash2, Cake, Copy, Building2, Plus, FileText } from "lucide-react";
+import { ArrowLeft, Phone, CheckCircle2, XCircle, Clock, Calendar, Pencil, Trash2, Cake, Copy, Building2, Plus, FileText, ChevronDown, ChevronRight, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { WhatsappIcon } from "@/components/crm/WhatsappIcon";
@@ -41,6 +41,7 @@ export default function StudentDetail() {
   const [addFeeOpen, setAddFeeOpen] = useState(false);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [attendanceDate, setAttendanceDate] = useState(new Date().toISOString().slice(0, 10));
+  const [expandedTopics, setExpandedTopics] = useState({});
   const canEdit = user.role === "admin" || user.role === "staff";
   const canDelete = user.role === "admin";
 
@@ -321,16 +322,54 @@ export default function StudentDetail() {
               {attendance.slice(0, 10).map((a) => {
                 const Icon = STATUS_ICONS[a.status]?.icon || Clock;
                 const color = STATUS_ICONS[a.status]?.color || "";
+                const topics = a.topic
+                  ? a.topic.split(",").map((t) => t.trim()).filter(Boolean)
+                  : [];
+                const isExpanded = !!expandedTopics[a.id];
                 return (
-                  <div key={a.id} className="flex items-center justify-between p-3">
-                    <div className="flex items-center gap-3">
-                      <Icon className={`w-4 h-4 ${color}`} />
-                      <div>
-                        <div className="text-sm">{a.date}</div>
-                        <div className="text-xs text-muted-foreground">{a.topic || "—"}</div>
+                  <div key={a.id} className="p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Icon className={`w-4 h-4 ${color} shrink-0`} />
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium">{a.date}</div>
+                          {topics.length > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedTopics((prev) => ({ ...prev, [a.id]: !prev[a.id] }))}
+                              data-testid={`toggle-topics-${a.id}`}
+                              className="mt-0.5 inline-flex items-center gap-1 text-xs text-primary hover:underline font-medium"
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                              ) : (
+                                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                              <BookOpen className="w-3 h-3 shrink-0" />
+                              <span>
+                                {isExpanded ? "Hide" : "Show"} {topics.length} {topics.length === 1 ? "topic" : "topics"} covered
+                              </span>
+                            </button>
+                          ) : (
+                            <div className="text-xs text-muted-foreground">—</div>
+                          )}
+                        </div>
                       </div>
+                      <span className="text-xs uppercase tracking-widest shrink-0">{a.status}</span>
                     </div>
-                    <span className="text-xs uppercase tracking-widest">{a.status}</span>
+
+                    {isExpanded && topics.length > 0 && (
+                      <ul className="mt-2.5 ml-7 space-y-1.5 border-l-2 border-primary/20 pl-3">
+                        {topics.map((topic, idx) => (
+                          <li
+                            key={idx}
+                            className="text-xs text-foreground bg-secondary/40 border border-border/40 rounded-lg px-2.5 py-1.5"
+                          >
+                            {topic}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 );
               })}

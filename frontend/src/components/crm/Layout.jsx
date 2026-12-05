@@ -62,10 +62,10 @@ export default function Layout() {
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-background flex flex-col md:flex-row font-sans selection:bg-brand/20">
+    <div className="min-h-screen w-full overflow-x-clip bg-background flex flex-col md:flex-row font-sans selection:bg-brand/20">
       {/* Desktop sidebar */}
-      <aside className="hidden md:flex md:w-64 flex-col bg-[#242B38] text-white shadow-xl z-20">
-        <div className="p-6 border-b border-white/10">
+      <aside className="hidden md:flex md:w-64 md:sticky md:top-0 md:h-screen shrink-0 flex-col bg-[#242B38] text-white shadow-xl z-20">
+        <div className="p-6 border-b border-white/10 shrink-0">
           <div className="text-[10px] uppercase tracking-widest text-white/50 font-medium mb-1">The Chess Lifestyle</div>
           <h1 className="text-3xl font-serif font-bold text-white tracking-tight">CRM</h1>
         </div>
@@ -90,7 +90,7 @@ export default function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="p-4 border-t border-white/10 bg-black/10">
+        <div className="p-4 border-t border-white/10 bg-black/10 shrink-0">
           <div className="px-3 pb-4">
             <div className="text-[10px] text-white/50 uppercase tracking-widest font-medium">Signed in as</div>
             <div className="text-sm font-medium truncate flex items-center justify-between mt-1">
