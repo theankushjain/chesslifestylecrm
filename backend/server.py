@@ -138,6 +138,8 @@ class StudentIn(BaseModel):
     father_occupation: str = ""
     mother_occupation: str = ""
     hobby: str = ""
+    lichess_username: str = ""
+    chesscom_username: str = ""
     institute_id: Optional[str] = None
     institute_name: Optional[str] = None
     progress_updated_at: Optional[str] = None
@@ -165,6 +167,8 @@ class StudentUpdate(BaseModel):
     father_occupation: Optional[str] = None
     mother_occupation: Optional[str] = None
     hobby: Optional[str] = None
+    lichess_username: Optional[str] = None
+    chesscom_username: Optional[str] = None
     institute_id: Optional[str] = None
     institute_name: Optional[str] = None
     progress_updated_at: Optional[str] = None
@@ -225,6 +229,8 @@ class StudentFormUpdate(BaseModel):
     father_occupation: Optional[str] = None
     mother_occupation: Optional[str] = None
     hobby: Optional[str] = None
+    lichess_username: Optional[str] = None
+    chesscom_username: Optional[str] = None
 
 class LeadIn(BaseModel):
     name: str
@@ -1300,8 +1306,14 @@ async def get_student(sid: str, user: dict = Depends(get_current_user)):
     return await _enrich_student(doc, user["role"])
 
 @api.patch("/students/{sid}")
-async def update_student(sid: str, body: StudentUpdate, user: dict = Depends(require_roles("admin", "staff"))):
-    updates = {k: v for k, v in body.model_dump().items() if v is not None}
+async def update_student(sid: str, body: StudentUpdate, user: dict = Depends(require_roles("admin", "staff", "student"))):
+    if user["role"] == "student":
+        if user.get("linked_student_id") != sid:
+            raise HTTPException(403, "Forbidden")
+        allowed = {"lichess_username", "chesscom_username"}
+        updates = {k: v for k, v in body.model_dump().items() if v is not None and k in allowed}
+    else:
+        updates = {k: v for k, v in body.model_dump().items() if v is not None}
     if user["role"] == "staff":
         updates.pop("monthly_fee", None)
         updates.pop("fee_amount", None)
@@ -1417,7 +1429,9 @@ async def get_public_student_form(sid: str):
         "school": doc.get("school"),
         "father_occupation": doc.get("father_occupation"),
         "mother_occupation": doc.get("mother_occupation"),
-        "hobby": doc.get("hobby")
+        "hobby": doc.get("hobby"),
+        "lichess_username": doc.get("lichess_username", ""),
+        "chesscom_username": doc.get("chesscom_username", ""),
     }
 
 @api.patch("/public/students/{sid}/form")

@@ -23,7 +23,9 @@ export default function StudentForm() {
     school: "",
     father_occupation: "",
     mother_occupation: "",
-    hobby: ""
+    hobby: "",
+    lichess_username: "",
+    chesscom_username: ""
   });
 
   useEffect(() => {
@@ -40,6 +42,8 @@ export default function StudentForm() {
           father_occupation: data.father_occupation || "",
           mother_occupation: data.mother_occupation || "",
           hobby: data.hobby || "",
+          lichess_username: data.lichess_username || "",
+          chesscom_username: data.chesscom_username || "",
         });
       } catch (err) {
         setError("Invalid link or student not found.");
@@ -192,6 +196,26 @@ export default function StudentForm() {
                 value={formData.mother_occupation}
                 onChange={(e) => handleChange("mother_occupation", e.target.value)}
                 placeholder="e.g. Teacher"
+                className="h-12 bg-neutral-50/50 focus:bg-white transition-colors"
+              />
+            </div>
+
+            <div className="space-y-2.5">
+              <Label className="text-xs uppercase tracking-widest text-muted-foreground font-semibold">Lichess Username</Label>
+              <Input
+                value={formData.lichess_username}
+                onChange={(e) => handleChange("lichess_username", e.target.value)}
+                placeholder="e.g. magnus"
+                className="h-12 bg-neutral-50/50 focus:bg-white transition-colors"
+              />
+            </div>
+
+            <div className="space-y-2.5">
+              <Label className="text-xs uppercase tracking-widest text-muted-foreground font-semibold">Chess.com Username</Label>
+              <Input
+                value={formData.chesscom_username}
+                onChange={(e) => handleChange("chesscom_username", e.target.value)}
+                placeholder="e.g. hikaru"
                 className="h-12 bg-neutral-50/50 focus:bg-white transition-colors"
               />
             </div>

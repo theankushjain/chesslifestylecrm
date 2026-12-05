@@ -37,11 +37,14 @@ import {
   CheckSquare,
   Eye,
   Send,
+  Pencil,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
@@ -58,6 +61,9 @@ export default function StudentPortal() {
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [downloadingReport, setDownloadingReport] = useState(false);
+  const [chessDialogOpen, setChessDialogOpen] = useState(false);
+  const [chessForm, setChessForm] = useState({ lichess_username: "", chesscom_username: "" });
+  const [savingChess, setSavingChess] = useState(false);
 
   // Filters for learning progress
   const [progressFilter, setProgressFilter] = useState("all"); // 'all' | 'completed' | 'in_progress'
@@ -373,6 +379,44 @@ export default function StudentPortal() {
               <p className="text-xs md:text-sm text-white/60 mt-1">
                 Enrolled Student · Fee: ₹{student.fee_amount || student.monthly_fee || 0}/{student.fee_type === "per_class" ? "class" : "month"}
               </p>
+              <div className="flex items-center gap-2 flex-wrap mt-2">
+                {student.lichess_username && (
+                  <a
+                    href={`https://lichess.org/@/${encodeURIComponent(student.lichess_username.trim())}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
+                  >
+                    Lichess: <strong>{student.lichess_username}</strong>
+                    <ExternalLink className="w-2.5 h-2.5 opacity-70" />
+                  </a>
+                )}
+                {student.chesscom_username && (
+                  <a
+                    href={`https://www.chess.com/member/${encodeURIComponent(student.chesscom_username.trim())}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 hover:bg-emerald-500/30 transition-colors"
+                  >
+                    Chess.com: <strong>{student.chesscom_username}</strong>
+                    <ExternalLink className="w-2.5 h-2.5 opacity-70" />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChessForm({
+                      lichess_username: student.lichess_username || "",
+                      chesscom_username: student.chesscom_username || "",
+                    });
+                    setChessDialogOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-colors"
+                >
+                  <Pencil className="w-2.5 h-2.5" />
+                  {student.lichess_username || student.chesscom_username ? "Edit Chess IDs" : "Add Lichess / Chess.com ID"}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1680,6 +1724,60 @@ export default function StudentPortal() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Edit Lichess / Chess.com Usernames Dialog */}
+      <Dialog open={chessDialogOpen} onOpenChange={setChessDialogOpen}>
+        <DialogContent className="rounded-2xl max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-2xl">Chess Platform Usernames</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <Label className="text-xs uppercase tracking-widest">Lichess Username</Label>
+              <Input
+                value={chessForm.lichess_username}
+                onChange={(e) => setChessForm({ ...chessForm, lichess_username: e.target.value })}
+                placeholder="e.g. magnus"
+                className="rounded-xl mt-1"
+              />
+            </div>
+            <div>
+              <Label className="text-xs uppercase tracking-widest">Chess.com Username</Label>
+              <Input
+                value={chessForm.chesscom_username}
+                onChange={(e) => setChessForm({ ...chessForm, chesscom_username: e.target.value })}
+                placeholder="e.g. hikaru"
+                className="rounded-xl mt-1"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setChessDialogOpen(false)} className="rounded-xl">
+              Cancel
+            </Button>
+            <Button
+              disabled={savingChess}
+              onClick={async () => {
+                if (!student?.id) return;
+                setSavingChess(true);
+                try {
+                  const res = await api.patch(`/students/${student.id}`, chessForm);
+                  setStudent((prev) => ({ ...prev, ...res.data }));
+                  toast.success("Chess usernames updated");
+                  setChessDialogOpen(false);
+                } catch (err) {
+                  toast.error(formatApiError(err));
+                } finally {
+                  setSavingChess(false);
+                }
+              }}
+              className="rounded-xl"
+            >
+              {savingChess ? "Saving..." : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -496,6 +496,7 @@ function StudentDialog({ onSaved, student, institutes = [] }) {
   const [form, setForm] = useState(student || {
     name: "", phone: "", parent_name: "", parent_phone: "",
     level: "Beginner", monthly_fee: 2500, fee_type: "monthly", fee_amount: 2500, notes: "", status: "active", dob: "", tags: [],
+    lichess_username: "", chesscom_username: "",
     institute_id: "", institute_name: ""
   });
   const [tagsStr, setTagsStr] = useState((Array.isArray(student?.tags) ? student.tags : []).join(", "));
@@ -596,6 +597,28 @@ function StudentDialog({ onSaved, student, institutes = [] }) {
               ))}
             </SelectContent>
           </Select>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <Label className="text-xs uppercase tracking-widest">Lichess Username</Label>
+            <Input
+              data-testid="student-form-lichess"
+              placeholder="e.g. magnus"
+              value={form.lichess_username || ""}
+              onChange={(e) => setForm({ ...form, lichess_username: e.target.value })}
+              className="rounded-xl"
+            />
+          </div>
+          <div>
+            <Label className="text-xs uppercase tracking-widest">Chess.com Username</Label>
+            <Input
+              data-testid="student-form-chesscom"
+              placeholder="e.g. hikaru"
+              value={form.chesscom_username || ""}
+              onChange={(e) => setForm({ ...form, chesscom_username: e.target.value })}
+              className="rounded-xl"
+            />
+          </div>
         </div>
         <div>
           <Label className="text-xs uppercase tracking-widest">Date of birth</Label>

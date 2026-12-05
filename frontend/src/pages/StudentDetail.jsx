@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Phone, CheckCircle2, XCircle, Clock, Calendar, Pencil, Trash2, Cake, Copy, Building2, Plus, FileText, ChevronDown, ChevronRight, BookOpen } from "lucide-react";
+import { ArrowLeft, Phone, CheckCircle2, XCircle, Clock, Calendar, Pencil, Trash2, Cake, Copy, Building2, Plus, FileText, ChevronDown, ChevronRight, BookOpen, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { WhatsappIcon } from "@/components/crm/WhatsappIcon";
@@ -142,6 +142,34 @@ export default function StudentDetail() {
               )}
               {student.hobby && (
                 <div>Hobbies: {student.hobby}</div>
+              )}
+              {(student.lichess_username || student.chesscom_username) && (
+                <div className="flex items-center gap-2 flex-wrap pt-1">
+                  {student.lichess_username && (
+                    <a
+                      href={`https://lichess.org/@/${encodeURIComponent(student.lichess_username.trim())}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg bg-secondary/70 border border-border/60 text-foreground hover:border-primary/40 hover:text-primary transition-colors"
+                      data-testid="student-lichess-link"
+                    >
+                      <span>Lichess: <strong>{student.lichess_username}</strong></span>
+                      <ExternalLink className="w-3 h-3 opacity-60" />
+                    </a>
+                  )}
+                  {student.chesscom_username && (
+                    <a
+                      href={`https://www.chess.com/member/${encodeURIComponent(student.chesscom_username.trim())}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100 transition-colors"
+                      data-testid="student-chesscom-link"
+                    >
+                      <span>Chess.com: <strong>{student.chesscom_username}</strong></span>
+                      <ExternalLink className="w-3 h-3 opacity-60" />
+                    </a>
+                  )}
+                </div>
               )}
 
               {student.dob && (
@@ -433,6 +461,8 @@ function StudentEditDialog({ student, onSaved }) {
     father_occupation: student.father_occupation || "",
     mother_occupation: student.mother_occupation || "",
     hobby: student.hobby || "",
+    lichess_username: student.lichess_username || "",
+    chesscom_username: student.chesscom_username || "",
     institute_id: student.institute_id || "",
     institute_name: student.institute_name || "",
   });
@@ -535,6 +565,28 @@ function StudentEditDialog({ student, onSaved }) {
         <div>
           <Label className="text-xs uppercase tracking-widest">Hobbies</Label>
           <Input value={form.hobby} onChange={(e) => setForm({ ...form, hobby: e.target.value })} className="rounded-xl" />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <Label className="text-xs uppercase tracking-widest">Lichess Username</Label>
+            <Input
+              data-testid="student-edit-lichess"
+              placeholder="e.g. magnus"
+              value={form.lichess_username}
+              onChange={(e) => setForm({ ...form, lichess_username: e.target.value })}
+              className="rounded-xl"
+            />
+          </div>
+          <div>
+            <Label className="text-xs uppercase tracking-widest">Chess.com Username</Label>
+            <Input
+              data-testid="student-edit-chesscom"
+              placeholder="e.g. hikaru"
+              value={form.chesscom_username}
+              onChange={(e) => setForm({ ...form, chesscom_username: e.target.value })}
+              className="rounded-xl"
+            />
+          </div>
         </div>
         {user?.role === "admin" ? (
           <div className="grid grid-cols-3 gap-3">
