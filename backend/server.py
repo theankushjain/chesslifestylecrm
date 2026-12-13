@@ -1479,9 +1479,9 @@ async def update_public_student_form(sid: str, body: StudentFormUpdate):
 def extract_topics_list(rec: dict) -> list[str]:
     topics = rec.get("topics")
     if isinstance(topics, list) and len(topics) > 0:
-        return [str(t).strip() for t in topics if str(t).strip()]
+        return [str(t).strip() for t in topics if str(t).strip() and str(t).strip() != "Class"]
     raw = (rec.get("topic") or "").strip()
-    if not raw:
+    if not raw or raw == "Class":
         return []
     template_texts = sorted(
         {t["text"].strip() for t in get_progress_template() if t.get("text")},
@@ -1495,7 +1495,7 @@ def extract_topics_list(rec: dict) -> list[str]:
         if idx != -1:
             found.append((raw.find(text), text))
             remaining = (remaining[:idx] + " " + remaining[idx + len(text):]).strip()
-    leftover = [p.strip() for p in remaining.split(",") if p.strip()]
+    leftover = [p.strip() for p in remaining.split(",") if p.strip() and p.strip() != "Class"]
     if not found:
         return leftover
     found.sort(key=lambda x: x[0])
@@ -1548,16 +1548,21 @@ async def list_attendance(
 
 @api.post("/attendance")
 async def mark_attendance(body: AttendanceIn, user: dict = Depends(require_roles("admin", "staff"))):
-    topics_list = [t.strip() for t in (body.topics or []) if t.strip()]
-    if not topics_list and body.topic.strip():
+    topics_list = [t.strip() for t in (body.topics or []) if t.strip() and t.strip() != "Class"]
+    if not topics_list and body.topic.strip() and body.topic.strip() != "Class":
         topics_list = [body.topic.strip()]
+    is_placeholder = (not topics_list) and (body.topic.strip() in ("", "Class"))
     topic_str = ", ".join(topics_list) if topics_list else body.topic.strip()
 
     existing = await db.attendance.find_one({"student_id": body.student_id, "date": body.date})
     if existing:
+        updates = {"status": body.status}
+        if not is_placeholder:
+            updates["topic"] = topic_str
+            updates["topics"] = topics_list
         await db.attendance.update_one(
             {"_id": existing["_id"]},
-            {"$set": {"status": body.status, "topic": topic_str, "topics": topics_list}}
+            {"$set": updates}
         )
         doc = await db.attendance.find_one({"_id": existing["_id"]})
     else:
