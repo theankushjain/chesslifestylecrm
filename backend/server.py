@@ -17,6 +17,7 @@ from typing import List, Optional, Dict, Any
 from pywebpush import webpush, WebPushException
 
 from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends, Body
+from fastapi.middleware.gzip import GZipMiddleware
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, EmailStr
@@ -702,35 +703,43 @@ async def notify_student_attendance_marked(student_id: str, attendance_date: str
 
 @app.on_event("startup")
 async def on_startup():
-    await db.users.create_index("email", unique=True)
-    await db.students.create_index("name")
-    await db.leads.create_index("stage")
-    await db.payments.create_index([("student_id", 1), ("year", 1), ("month", 1)], unique=True)
-    await db.payments.create_index([("year", 1), ("month", 1)])
-    await db.payments.create_index("status")
-    await db.transactions.create_index("date")
-    await db.transactions.create_index("type")
-    await db.tasks.create_index("assignee")
-    await db.tasks.create_index("status")
-    await db.task_files.create_index("created_at")
-    await db.tasks.create_index([("created_at", -1)])
-    await db.attendance.create_index([("student_id", 1), ("date", 1)])
-    await db.attendance.create_index([("date", -1)])
-    await db.batches.create_index("name")
-    await db.institutes.create_index("name")
-    await db.students.create_index("institute_id")
-    await db.students.create_index("progress_updated_at")
-    await db.students.create_index("status")
-    await db.student_progress.create_index("student_id", unique=True)
-    await db.push_subscriptions.create_index("user_id")
-    await db.notifications.create_index([("user_id", 1), ("read", 1)])
-    await db.notifications.create_index([("user_id", 1), ("date", -1)])
-    await seed_admin()
-    await seed_demo_data()
-    await backfill_dobs()
-    await seed_batches()
-    await seed_institutes()
-    asyncio.create_task(backfill_student_progress_timestamps())
+    async def _init_indexes_and_seeds():
+        try:
+            await asyncio.gather(
+                db.users.create_index("email", unique=True),
+                db.students.create_index("name"),
+                db.leads.create_index("stage"),
+                db.payments.create_index([("student_id", 1), ("year", 1), ("month", 1)], unique=True),
+                db.payments.create_index([("year", 1), ("month", 1)]),
+                db.payments.create_index("status"),
+                db.transactions.create_index("date"),
+                db.transactions.create_index("type"),
+                db.tasks.create_index("assignee"),
+                db.tasks.create_index("status"),
+                db.task_files.create_index("created_at"),
+                db.tasks.create_index([("created_at", -1)]),
+                db.attendance.create_index([("student_id", 1), ("date", 1)]),
+                db.attendance.create_index([("date", -1)]),
+                db.batches.create_index("name"),
+                db.institutes.create_index("name"),
+                db.students.create_index("institute_id"),
+                db.students.create_index("progress_updated_at"),
+                db.students.create_index("status"),
+                db.student_progress.create_index("student_id", unique=True),
+                db.push_subscriptions.create_index("user_id"),
+                db.notifications.create_index([("user_id", 1), ("read", 1)]),
+                db.notifications.create_index([("user_id", 1), ("date", -1)]),
+            )
+            await seed_admin()
+            await seed_demo_data()
+            await backfill_dobs()
+            await seed_batches()
+            await seed_institutes()
+            await backfill_student_progress_timestamps()
+        except Exception as e:
+            logger.error(f"Startup init error: {e}")
+
+    asyncio.create_task(_init_indexes_and_seeds())
     asyncio.create_task(check_pending_tasks_and_notify())
     asyncio.create_task(check_completed_classes_and_notify())
 
@@ -1944,15 +1953,21 @@ async def alerts(user: dict = Depends(require_roles("admin", "staff", "student")
     cur_month, cur_year = today.month, today.year
     alerts_list = []
 
-    students = await db.students.find({"status": "active"}).to_list(500)
+    students = await db.students.find({"status": "active"}, {"_id": 1, "name": 1, "dob": 1}).to_list(1000)
+    student_map = {str(s["_id"]): s for s in students}
 
     if user["role"] == "admin":
         unpaid = await db.payments.find({
             "year": cur_year, "month": cur_month,
             "status": {"$in": ["unpaid", "overdue"]}
         }).to_list(500)
+        missing_sids = [p["student_id"] for p in unpaid if str(p["student_id"]) not in student_map]
+        if missing_sids:
+            extra_students = await db.students.find({"_id": {"$in": missing_sids}}, {"_id": 1, "name": 1}).to_list(500)
+            for es in extra_students:
+                student_map[str(es["_id"])] = es
         for p in unpaid:
-            s = await db.students.find_one({"_id": p["student_id"]})
+            s = student_map.get(str(p["student_id"]))
             if s:
                 alerts_list.append({
                     "id": p["_id"], "type": "unpaid_fee",
@@ -1992,18 +2007,23 @@ async def alerts(user: dict = Depends(require_roles("admin", "staff", "student")
             })
 
         from_date = (today - timedelta(days=14)).isoformat()
-        for s in students:
-            absences = await db.attendance.count_documents({
-                "student_id": s["_id"], "status": "absent", "date": {"$gte": from_date}
-            })
-            if absences >= 3:
-                alerts_list.append({
-                    "id": s["_id"], "type": "attendance",
-                    "severity": "medium",
-                    "title": f"{s['name']} missing classes",
-                    "message": f"{absences} absences in last 14 days",
-                    "student_id": s["_id"],
-                })
+        active_sids = [s["_id"] for s in students]
+        if active_sids:
+            absence_counts = await db.attendance.aggregate([
+                {"$match": {"student_id": {"$in": active_sids}, "status": "absent", "date": {"$gte": from_date}}},
+                {"$group": {"_id": "$student_id", "count": {"$sum": 1}}},
+                {"$match": {"count": {"$gte": 3}}},
+            ]).to_list(500)
+            for ac in absence_counts:
+                s = student_map.get(str(ac["_id"]))
+                if s:
+                    alerts_list.append({
+                        "id": s["_id"], "type": "attendance",
+                        "severity": "medium",
+                        "title": f"{s['name']} missing classes",
+                        "message": f"{ac['count']} absences in last 14 days",
+                        "student_id": s["_id"],
+                    })
 
     # Upcoming birthdays (today + next 7 days)
     for s in students:
@@ -3178,6 +3198,7 @@ def health_check():
 
 app.include_router(api)
 
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_URL, "https://chesslifestylecrm.vercel.app", "http://localhost:3000"],
