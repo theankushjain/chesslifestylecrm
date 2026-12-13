@@ -70,7 +70,7 @@ export default function Payments() {
     const [p, s, instRes] = await Promise.all([
       api.get("/payments"),
       api.get("/students"),
-      api.get("/institutes").catch(() => ({ data: [] })),
+      api.get("/institutes", { params: { compact: true } }).catch(() => ({ data: [] })),
     ]);
     setPayments(p.data);
     setStudentsList(s.data);

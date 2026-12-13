@@ -1176,7 +1176,7 @@ def resolve_institute_payment_details(inst: Optional[dict], default_pay: dict) -
     res["source"] = "Default (The Chess Lifestyle)"
     return res
 
-async def _enrich_student(doc: dict, role: str, inst_map: Optional[dict] = None, default_pay: Optional[dict] = None, cur_pay_map: Optional[dict] = None, prog_map: Optional[dict] = None, acc_map: Optional[dict] = None) -> dict:
+async def _enrich_student(doc: dict, role: str, inst_map: Optional[dict] = None, default_pay: Optional[dict] = None, cur_pay_map: Optional[dict] = None, prog_map: Optional[dict] = None, acc_map: Optional[dict] = None, include_heavy: bool = True) -> dict:
     c = clean(doc)
     sid = str(c.get("id") or doc.get("_id"))
     iid = c.get("institute_id")
@@ -1187,18 +1187,21 @@ async def _enrich_student(doc: dict, role: str, inst_map: Optional[dict] = None,
         else:
             inst = await db.institutes.find_one({"_id": iid})
         if inst:
-            c["institute_logo"] = inst.get("logo_url")
+            if include_heavy:
+                c["institute_logo"] = inst.get("logo_url")
             if not c.get("institute_name"):
                 c["institute_name"] = inst.get("name")
     
-    if default_pay is None:
-        default_pay = await get_default_payment_details()
-    c["payment_details"] = resolve_institute_payment_details(inst, default_pay)
+    if include_heavy:
+        if default_pay is None:
+            default_pay = await get_default_payment_details()
+        c["payment_details"] = resolve_institute_payment_details(inst, default_pay)
 
     # Progress updated timestamp (already indexed and maintained directly on student doc)
     if not c.get("progress_updated_at"):
-        if prog_map and prog_map.get(sid):
-            c["progress_updated_at"] = prog_map.get(sid)
+        if prog_map is not None:
+            if prog_map.get(sid):
+                c["progress_updated_at"] = prog_map.get(sid)
         else:
             p = await db.student_progress.find_one({"student_id": sid}, {"updated_at": 1})
             if p and p.get("updated_at"):
@@ -1263,17 +1266,33 @@ async def list_students(institute_id: Optional[str] = None, user: dict = Depends
             else:
                 q["institute_id"] = institute_id
         docs = await db.students.find(q).to_list(1000)
-    insts = await db.institutes.find({}, {"_id": 1, "name": 1, "logo_url": 1, "has_custom_payment_details": 1, "payment_details": 1}).to_list(1000)
+    include_heavy = (user["role"] == "student")
+    inst_proj = {"_id": 1, "name": 1, "logo_url": 1, "has_custom_payment_details": 1, "payment_details": 1} if include_heavy else {"_id": 1, "name": 1}
+    insts = await db.institutes.find({}, inst_proj).to_list(1000)
     inst_map = {str(i["_id"]): i for i in insts}
-    default_pay = await get_default_payment_details()
+    default_pay = await get_default_payment_details() if include_heavy else None
     now_dt = now_utc()
     cur_payments = await db.payments.find({"year": now_dt.year, "month": now_dt.month}).to_list(2000)
     cur_pay_map = {str(p["student_id"]): p for p in cur_payments}
 
+    missing_prog_sids = [str(d["_id"]) for d in docs if not d.get("progress_updated_at")]
+    prog_map = {}
+    if missing_prog_sids:
+        prog_docs = await db.student_progress.find(
+            {"student_id": {"$in": missing_prog_sids}},
+            {"student_id": 1, "updated_at": 1}
+        ).to_list(2000)
+        prog_map = {str(p["student_id"]): p.get("updated_at") for p in prog_docs if p.get("updated_at")}
+
     accounts = await db.users.find({"role": "student", "linked_student_id": {"$ne": None}}, {"linked_student_id": 1, "email": 1}).to_list(2000)
     acc_map = {str(a["linked_student_id"]): a.get("email") for a in accounts if a.get("linked_student_id")}
 
-    enriched = [await _enrich_student(d, user["role"], inst_map, default_pay, cur_pay_map, None, acc_map) for d in docs]
+    enriched = [
+        await _enrich_student(
+            d, user["role"], inst_map, default_pay, cur_pay_map, prog_map, acc_map, include_heavy=include_heavy
+        )
+        for d in docs
+    ]
     # Arrange students whose progress was updated recently on the top
     enriched.sort(key=lambda s: (s.get("name") or "").lower())
     enriched.sort(key=lambda s: s.get("progress_updated_at") or "", reverse=True)
@@ -2479,23 +2498,25 @@ async def seed_institutes():
 
 
 @api.get("/institutes")
-async def list_institutes(user: dict = Depends(require_roles("admin", "staff", "institute"))):
+async def list_institutes(compact: bool = False, user: dict = Depends(require_roles("admin", "staff", "institute"))):
+    proj = {"_id": 1, "name": 1, "type": 1} if compact else None
     if user["role"] == "institute" and user.get("linked_institute_id"):
-        institutes = await db.institutes.find({"_id": user["linked_institute_id"]}).to_list(1)
+        institutes = await db.institutes.find({"_id": user["linked_institute_id"]}, proj).to_list(1)
     else:
-        institutes = await db.institutes.find().sort("name", 1).to_list(500)
+        institutes = await db.institutes.find({}, proj).sort("name", 1).to_list(500)
     counts = await db.students.aggregate([
         {"$match": {"institute_id": {"$exists": True, "$ne": None, "$ne": ""}}},
         {"$group": {"_id": "$institute_id", "count": {"$sum": 1}}}
     ]).to_list(500)
     count_map = {c["_id"]: c["count"] for c in counts}
     
-    default_pay = await get_default_payment_details()
+    default_pay = None if compact else await get_default_payment_details()
     res = []
     for inst in institutes:
         doc = clean(inst)
         doc["student_count"] = count_map.get(doc["id"], 0)
-        doc["effective_payment_details"] = resolve_institute_payment_details(doc, default_pay)
+        if not compact:
+            doc["effective_payment_details"] = resolve_institute_payment_details(doc, default_pay)
         res.append(doc)
     return res
 

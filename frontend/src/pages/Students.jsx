@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, formatApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -126,6 +126,7 @@ export default function Students() {
   const [students, setStudents] = useState([]);
   const [institutes, setInstitutes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [visibleCount, setVisibleCount] = useState(50);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
 
@@ -162,7 +163,7 @@ export default function Students() {
     try {
       const [sRes, iRes] = await Promise.all([
         api.get("/students"),
-        api.get("/institutes"),
+        api.get("/institutes", { params: { compact: true } }),
       ]);
       setStudents(sRes.data);
       setInstitutes(iRes.data);
@@ -174,49 +175,61 @@ export default function Students() {
   };
   useEffect(() => { load(); }, []);
 
+  useEffect(() => {
+    setVisibleCount(50);
+  }, [query, instituteFilter, statusFilter, feeFilter]);
+
   const curMonthLabel = new Date().toLocaleString("default", { month: "short" });
-  const activeCount = students.filter((s) => s.status === "active").length;
-  const inactiveCount = students.filter((s) => s.status !== "active").length;
-  const paidCount = students.filter((s) => s.is_fee_paid_this_month === true).length;
-  const unpaidCount = students.filter((s) => s.is_fee_paid_this_month === false).length;
+  const activeCount = useMemo(() => students.filter((s) => s.status === "active").length, [students]);
+  const inactiveCount = useMemo(() => students.filter((s) => s.status !== "active").length, [students]);
+  const paidCount = useMemo(() => students.filter((s) => s.is_fee_paid_this_month === true).length, [students]);
+  const unpaidCount = useMemo(() => students.filter((s) => s.is_fee_paid_this_month === false).length, [students]);
 
-  const sortedStudents = [...students].sort((a, b) => {
-    const aDate = a.progress_updated_at || "";
-    const bDate = b.progress_updated_at || "";
-    if (aDate && !bDate) return -1;
-    if (!aDate && bDate) return 1;
-    if (aDate && bDate) {
-      if (aDate > bDate) return -1;
-      if (aDate < bDate) return 1;
-    }
-    return (a.name || "").localeCompare(b.name || "");
-  });
+  const sortedStudents = useMemo(() => {
+    return [...students].sort((a, b) => {
+      const aDate = a.progress_updated_at || "";
+      const bDate = b.progress_updated_at || "";
+      if (aDate && !bDate) return -1;
+      if (!aDate && bDate) return 1;
+      if (aDate && bDate) {
+        if (aDate > bDate) return -1;
+        if (aDate < bDate) return 1;
+      }
+      return (a.name || "").localeCompare(b.name || "");
+    });
+  }, [students]);
 
-  const filtered = sortedStudents.filter((s) => {
-    const matchesQuery =
-      s.name.toLowerCase().includes(query.toLowerCase()) ||
-      (s.phone || "").includes(query) ||
-      (s.parent_name || "").toLowerCase().includes(query.toLowerCase());
-    const matchesInstitute =
-      instituteFilter === "all"
-        ? true
-        : instituteFilter === "unassigned"
-        ? !s.institute_id
-        : String(s.institute_id || "") === String(instituteFilter);
-    const matchesStatus =
-      statusFilter === "all"
-        ? true
-        : statusFilter === "active"
-        ? s.status === "active"
-        : s.status !== "active";
-    const matchesFee =
-      feeFilter === "all"
-        ? true
-        : feeFilter === "paid"
-        ? s.is_fee_paid_this_month === true
-        : s.is_fee_paid_this_month === false;
-    return matchesQuery && matchesInstitute && matchesStatus && matchesFee;
-  });
+  const filtered = useMemo(() => {
+    const qLower = query.toLowerCase();
+    return sortedStudents.filter((s) => {
+      const matchesQuery =
+        !qLower ||
+        s.name.toLowerCase().includes(qLower) ||
+        (s.phone || "").includes(query) ||
+        (s.parent_name || "").toLowerCase().includes(qLower);
+      const matchesInstitute =
+        instituteFilter === "all"
+          ? true
+          : instituteFilter === "unassigned"
+          ? !s.institute_id
+          : String(s.institute_id || "") === String(instituteFilter);
+      const matchesStatus =
+        statusFilter === "all"
+          ? true
+          : statusFilter === "active"
+          ? s.status === "active"
+          : s.status !== "active";
+      const matchesFee =
+        feeFilter === "all"
+          ? true
+          : feeFilter === "paid"
+          ? s.is_fee_paid_this_month === true
+          : s.is_fee_paid_this_month === false;
+      return matchesQuery && matchesInstitute && matchesStatus && matchesFee;
+    });
+  }, [sortedStudents, query, instituteFilter, statusFilter, feeFilter]);
+
+  const visibleStudents = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
 
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto animate-fade-in">
@@ -384,7 +397,7 @@ export default function Students() {
         <div className="text-sm text-muted-foreground">Loading...</div>
       ) : (
         <div className="bg-white border border-border/40 shadow-sm rounded-xl divide-y divide-border/60" data-testid="students-list">
-          {filtered.map((s) => (
+          {visibleStudents.map((s) => (
             <div key={s.id} className="flex items-center justify-between hover:bg-secondary/50 transition-colors">
               <Link to={`/students/${s.id}`} data-testid={`student-row-${s.id}`}
                 className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 p-3 sm:p-4">
@@ -484,6 +497,28 @@ export default function Students() {
           ))}
           {filtered.length === 0 && (
             <div className="p-8 text-center text-sm text-muted-foreground">No students found.</div>
+          )}
+          {filtered.length > visibleCount && (
+            <div className="p-4 flex items-center justify-center gap-3 bg-muted/10">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setVisibleCount((c) => c + 50)}
+                className="rounded-xl text-xs"
+              >
+                Show 50 more ({filtered.length - visibleCount} remaining)
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setVisibleCount(filtered.length)}
+                className="rounded-xl text-xs text-muted-foreground"
+              >
+                Show all ({filtered.length})
+              </Button>
+            </div>
           )}
         </div>
       )}
