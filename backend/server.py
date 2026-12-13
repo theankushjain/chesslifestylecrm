@@ -2806,13 +2806,18 @@ async def get_tasks(user: dict = Depends(get_current_user)):
     elif user["role"] == "admin":
         tasks = await db.tasks.find().sort("created_at", -1).to_list(1000)
     elif user["role"] == "staff":
-        # Staff can see tasks created by them, plus tasks assigned to them / all staff
-        queries = [
-            {"created_by": user["_id"]},
-            {"assignee": user["_id"]},
-            {"assignee": "all_staff"}
-        ]
-        tasks = await db.tasks.find({"$or": queries}).sort("created_at", -1).to_list(1000)
+        # Staff see all student/batch homework assigned by any coach/admin, plus tasks they created or assigned to them/all_staff
+        staff_admin_users = await db.users.find({"role": {"$in": ["admin", "staff"]}}, {"_id": 1}).to_list(500)
+        other_staff_ids = [u["_id"] for u in staff_admin_users if u["_id"] != user["_id"]]
+        if other_staff_ids:
+            tasks = await db.tasks.find({
+                "$or": [
+                    {"created_by": user["_id"]},
+                    {"assignee": {"$nin": other_staff_ids}}
+                ]
+            }).sort("created_at", -1).to_list(1000)
+        else:
+            tasks = await db.tasks.find().sort("created_at", -1).to_list(1000)
     else:  # student
         queries = [{"assignee": user["_id"]}, {"assignee": "all_students"}]
         if user.get("linked_student_id"):
@@ -2970,7 +2975,9 @@ async def delete_task(tid: str, user: dict = Depends(require_roles("admin", "sta
     if user["role"] == "staff" and task.get("created_by") != user["_id"]:
         raise HTTPException(403, "Staff can only delete tasks created by them")
     if task.get("pdf_file_id"):
-        await db.task_files.delete_one({"_id": task["pdf_file_id"]})
+        other_refs = await db.tasks.count_documents({"_id": {"$ne": tid}, "pdf_file_id": task["pdf_file_id"]})
+        if other_refs == 0:
+            await db.task_files.delete_one({"_id": task["pdf_file_id"]})
     if task.get("solution", {}).get("solution_file_id"):
         await db.task_files.delete_one({"_id": task["solution"]["solution_file_id"]})
     await db.tasks.delete_one({"_id": tid})

@@ -28,7 +28,8 @@ import {
   Check,
   Clock,
   Shield,
-  MessageSquare
+  MessageSquare,
+  UserPlus
 } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -78,6 +79,13 @@ export default function Tasks() {
   const [solutionLinkUrl, setSolutionLinkUrl] = useState("");
   const [solutionLinkTitle, setSolutionLinkTitle] = useState("");
   const [submittingSolution, setSubmittingSolution] = useState(false);
+
+  // Re-assign existing homework to another student dialog state
+  const [reassignDialogOpen, setReassignDialogOpen] = useState(false);
+  const [reassignSourceTask, setReassignSourceTask] = useState(null);
+  const [reassignAssignee, setReassignAssignee] = useState("");
+  const [reassignDueDate, setReassignDueDate] = useState("");
+  const [reassigning, setReassigning] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -296,6 +304,40 @@ export default function Tasks() {
     setSolutionFile(null);
     setSolutionAttachmentType(task.solution?.solution_url ? "link" : "none");
     setSolutionDialogOpen(true);
+  };
+
+  const openReassignModal = (task) => {
+    setReassignSourceTask(task);
+    setReassignAssignee(students[0]?.id || "all_students");
+    setReassignDueDate(task.due_date || "");
+    setReassignDialogOpen(true);
+  };
+
+  const handleReassignSubmit = async (e) => {
+    e.preventDefault();
+    if (!reassignSourceTask || !reassignAssignee) return;
+    setReassigning(true);
+    try {
+      await api.post("/tasks", {
+        title: reassignSourceTask.title,
+        description: reassignSourceTask.description || "",
+        assignee: reassignAssignee,
+        due_date: reassignDueDate || null,
+        pdf_url: reassignSourceTask.pdf_url || null,
+        pdf_name: reassignSourceTask.pdf_name || null,
+        pdf_file_id: reassignSourceTask.pdf_file_id || null,
+        pdf_type: reassignSourceTask.pdf_type || null,
+        pdf_size: reassignSourceTask.pdf_size || null,
+      });
+      toast.success("Homework assigned to selected student / group");
+      setReassignDialogOpen(false);
+      setReassignSourceTask(null);
+      loadData();
+    } catch (err) {
+      toast.error(formatApiError(err));
+    } finally {
+      setReassigning(false);
+    }
   };
 
   const handleSubmitSolution = async (e) => {
@@ -729,17 +771,33 @@ export default function Tasks() {
                             </div>
                           </div>
 
-                          {canDelete && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={(e) => handleDeleteTask(task.id, e)}
-                              title="Delete task"
-                              className="h-7 w-7 p-0 text-muted-foreground hover:text-rose-600 transition-colors"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </Button>
-                          )}
+                          <div className="flex items-center gap-1 shrink-0">
+                            {isAdminOrStaff && task.assignee !== "all_staff" && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openReassignModal(task)}
+                                title="Assign this homework to another student or batch"
+                                data-testid={`reassign-task-${task.id}`}
+                                className="h-7 text-[11px] px-2 gap-1"
+                              >
+                                <UserPlus className="w-3 h-3" />
+                                <span className="hidden sm:inline">Assign to Student</span>
+                              </Button>
+                            )}
+                            {canDelete && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={(e) => handleDeleteTask(task.id, e)}
+                                title="Delete task"
+                                className="h-7 w-7 p-0 text-muted-foreground hover:text-rose-600 transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            )}
+                          </div>
                         </div>
 
                         {task.description && (
@@ -951,17 +1009,33 @@ export default function Tasks() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-2">
                           <h4 className="font-medium line-through text-muted-foreground">{task.title}</h4>
-                          {canDelete && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={(e) => handleDeleteTask(task.id, e)}
-                              title="Delete task"
-                              className="h-7 w-7 p-0 opacity-0 group-hover:opacity-100 hover:text-rose-600 transition-opacity"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </Button>
-                          )}
+                          <div className="flex items-center gap-1 shrink-0">
+                            {isAdminOrStaff && task.assignee !== "all_staff" && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openReassignModal(task)}
+                                title="Assign this homework to another student or batch"
+                                data-testid={`reassign-task-${task.id}`}
+                                className="h-7 text-[11px] px-2 gap-1 bg-background"
+                              >
+                                <UserPlus className="w-3 h-3" />
+                                <span className="hidden sm:inline">Assign to Student</span>
+                              </Button>
+                            )}
+                            {canDelete && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={(e) => handleDeleteTask(task.id, e)}
+                                title="Delete task"
+                                className="h-7 w-7 p-0 opacity-0 group-hover:opacity-100 hover:text-rose-600 transition-opacity"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            )}
+                          </div>
                         </div>
 
                         {/* PDF Attachment (also accessible when completed) */}
@@ -1181,6 +1255,87 @@ export default function Tasks() {
                   <>
                     <Send className="w-3.5 h-3.5" />
                     Submit to Coach
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Assign Existing Homework to Another Student Dialog */}
+      <Dialog open={reassignDialogOpen} onOpenChange={setReassignDialogOpen}>
+        <DialogContent className="rounded-2xl max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-xl flex items-center gap-2">
+              <UserPlus className="w-5 h-5 text-primary" />
+              Assign Homework to Student
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Reuse <strong>{reassignSourceTask?.title}</strong>
+              {reassignSourceTask?.pdf_url ? " (including attached PDF)" : ""} for another student or batch.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleReassignSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Select Student / Batch *</Label>
+              <Select value={reassignAssignee} onValueChange={setReassignAssignee}>
+                <SelectTrigger data-testid="reassign-assignee-select"><SelectValue placeholder="Choose student or batch..." /></SelectTrigger>
+                <SelectContent className="max-h-60">
+                  <SelectGroup>
+                    <SelectLabel>Students & Groups</SelectLabel>
+                    <SelectItem value="all_students">All Students</SelectItem>
+                  </SelectGroup>
+                  {batches.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel>Batches</SelectLabel>
+                      {batches.map(b => <SelectItem key={b.id} value={b.id}>Batch: {b.name}</SelectItem>)}
+                    </SelectGroup>
+                  )}
+                  {students.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel>Individual Students</SelectLabel>
+                      {students.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                    </SelectGroup>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Due Date (Optional)</Label>
+              <Input
+                type="date"
+                value={reassignDueDate}
+                onChange={(e) => setReassignDueDate(e.target.value)}
+              />
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setReassignDialogOpen(false)}
+                className="rounded-xl text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={reassigning || !reassignAssignee}
+                data-testid="confirm-reassign-btn"
+                className="rounded-xl text-xs gap-1.5"
+              >
+                {reassigning ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Assigning...
+                  </>
+                ) : (
+                  <>
+                    <UserPlus className="w-3.5 h-3.5" />
+                    Assign Homework
                   </>
                 )}
               </Button>

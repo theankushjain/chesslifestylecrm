@@ -62,9 +62,9 @@ export default function Layout() {
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip bg-background flex flex-col md:flex-row font-sans selection:bg-brand/20">
+    <div className="min-h-screen md:h-screen md:overflow-hidden w-full overflow-x-clip bg-background flex flex-col md:flex-row font-sans selection:bg-brand/20">
       {/* Desktop sidebar */}
-      <aside className="hidden md:flex md:w-64 md:sticky md:top-0 md:h-screen shrink-0 flex-col bg-[#242B38] text-white shadow-xl z-20">
+      <aside className="hidden md:flex md:w-64 md:h-full shrink-0 flex-col bg-[#242B38] text-white shadow-xl z-20">
         <div className="p-6 border-b border-white/10 shrink-0">
           <div className="text-[10px] uppercase tracking-widest text-white/50 font-medium mb-1">The Chess Lifestyle</div>
           <h1 className="text-3xl font-serif font-bold text-white tracking-tight">CRM</h1>
@@ -128,7 +128,7 @@ export default function Layout() {
       </header>
 
       {/* Main content */}
-      <main className="flex-1 pb-24 md:pb-8 overflow-y-auto w-full">
+      <main className="flex-1 min-w-0 md:h-full pb-24 md:pb-8 overflow-y-auto w-full">
         <Outlet />
       </main>
 
